@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aesthetic Othello</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --board-bg: #1a1a24;
+            --cell-bg: #2e8b57; /* Sea green */
+            --cell-hover: #3cb371;
+            --black-disc: #111;
+            --white-disc: #fcfcfc;
+            --text-color: #2c3e50;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .dashboard {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 480px;
+            margin-bottom: 20px;
+            padding: 15px 25px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.05);
+            box-sizing: border-box;
+        }
+
+        .score-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .score-disc {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .score-disc.black { background: var(--black-disc); }
+        .score-disc.white { background: var(--white-disc); border: 1px solid #ccc; }
+
+        .turn-indicator {
+            font-size: 1.1rem;
+            font-weight: 600;
+            padding: 5px 15px;
+            border-radius: 20px;
+            background: #eef2f5;
+            transition: 0.3s;
+        }
+
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+            background-color: var(--board-bg);
+            padding: 8px;
+            border-radius: 12px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.15);
+        }
+
+        .cell {
+            width: 55px;
+            height: 55px;
+            background-color: var(--cell-bg);
+            border-radius: 4px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .cell:hover {
+            background-color: var(--cell-hover);
+        }
+
+        .disc {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3), inset 0 -3px 6px rgba(0,0,0,0.2);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transition: transform 0.4s ease;
+        }
+
+        .disc.black { background: var(--black-disc); }
+        .disc.white { background: var(--white-disc); }
+
+        .hint {
+            width: 15px;
+            height: 15px;
+            background-color: rgba(0, 0, 0, 0.15);
+            border-radius: 50%;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        .controls {
+            margin-top: 30px;
+        }
+
+        button {
+            padding: 10px 25px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: white;
+            background: #2c3e50;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        button:hover { background: #1a252f; }
+        button:active { transform: translateY(2px); }
+
+        #message {
+            margin-top: 15px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #d35400;
+            height: 24px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Othello</h1>
+    
+    <div class="dashboard">
+        <div class="score-box">
+            <div class="score-disc black"></div>
+            <span id="score-black">2</span>
+        </div>
+        <div id="turn-display" class="turn-indicator">Black's Turn</div>
+        <div class="score-box">
+            <span id="score-white">2</span>
+            <div class="score-disc white"></div>
+        </div>
+    </div>
+
+    <div id="board"></div>
+
+    <div id="message"></div>
+
+    <div class="controls">
+        <button onclick="initGame()">Restart Game</button>
+    </div>
+
+    <script>
+        const boardElement = document.getElementById('board');
+        const scoreBlackEl = document.getElementById('score-black');
+        const scoreWhiteEl = document.getElementById('score-white');
+        const turnDisplayEl = document.getElementById('turn-display');
+        const messageEl = document.getElementById('message');
+
+        const SIZE = 8;
+        const EMPTY = 0;
+        const BLACK = 1;
+        const WHITE = 2;
+
+        let board = [];
+        let currentPlayer = BLACK;
+        let validMoves = [];
+
+        // 8 possible directions to check for flips
+        const directions = [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [-1, 1], [1, -1], [1, 1]
+        ];
+
+        function initGame() {
+            board = Array(SIZE).fill(null).map(() => Array(SIZE).fill(EMPTY));
+            currentPlayer = BLACK;
+            messageEl.textContent = "";
+            
+            // Starting position
+            board[3][3] = WHITE;
+            board[3][4] = BLACK;
+            board[4][3] = BLACK;
+            board[4][4] = WHITE;
+
+            updateGame();
+        }
+
+        function updateGame() {
+            calculateValidMoves();
+            if (validMoves.length === 0) {
+                // If current player has no moves, pass turn
+                currentPlayer = currentPlayer === BLACK ? WHITE : BLACK;
+                calculateValidMoves();
+                
+                if (validMoves.length === 0) {
+                    endGame(); // Neither player has moves
+                    return;
+                } else {
+                    messageEl.textContent = `${currentPlayer === BLACK ? "White" : "Black"} passes!`;
+                    setTimeout(() => { messageEl.textContent = ""; }, 2000);
+                }
+            }
+
+            renderBoard();
+            updateDashboard();
+        }
+
+        function calculateValidMoves() {
+            validMoves = [];
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === EMPTY) {
+                        const flips = getFlips(r, c, currentPlayer);
+                        if (flips.length > 0) {
+                            validMoves.push({ r, c, flips });
+                        }
+                    }
+                }
+            }
+        }
+
+        function getFlips(row, col, player) {
+            let flips = [];
+            const opponent = player === BLACK ? WHITE : BLACK;
+
+            for (let [dr, dc] of directions) {
+                let r = row + dr;
+                let c = col + dc;
+                let tempFlips = [];
+
+                while (r >= 0 && r < SIZE && c >= 0 && c < SIZE && board[r][c] === opponent) {
+                    tempFlips.push({ r, c });
+                    r += dr;
+                    c += dc;
+                }
+
+                if (r >= 0 && r < SIZE && c >= 0 && c < SIZE && board[r][c] === player) {
+                    flips = flips.concat(tempFlips);
+                }
+            }
+            return flips;
+        }
+
+        function handleMove(r, c) {
+            const move = validMoves.find(m => m.r === r && m.c === c);
+            if (!move) return;
+
+            // Apply move
+            board[r][c] = currentPlayer;
+            for (let flip of move.flips) {
+                board[flip.r][flip.c] = currentPlayer;
+            }
+
+            // Switch turn
+            currentPlayer = currentPlayer === BLACK ? WHITE : BLACK;
+            updateGame();
+        }
+
+        function renderBoard() {
+            boardElement.innerHTML = '';
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.onclick = () => handleMove(r, c);
+
+                    const value = board[r][c];
+                    if (value !== EMPTY) {
+                        const disc = document.createElement('div');
+                        disc.classList.add('disc', value === BLACK ? 'black' : 'white');
+                        cell.appendChild(disc);
+                    } else if (validMoves.some(m => m.r === r && m.c === c)) {
+                        const hint = document.createElement('div');
+                        hint.classList.add('hint');
+                        cell.appendChild(hint);
+                    }
+
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        function updateDashboard() {
+            let blackScore = 0;
+            let whiteScore = 0;
+
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === BLACK) blackScore++;
+                    if (board[r][c] === WHITE) whiteScore++;
+                }
+            }
+
+            scoreBlackEl.textContent = blackScore;
+            scoreWhiteEl.textContent = whiteScore;
+
+            turnDisplayEl.textContent = `${currentPlayer === BLACK ? "Black" : "White"}'s Turn`;
+            turnDisplayEl.style.color = currentPlayer === BLACK ? "#111" : "#7f8c8d";
+        }
+
+        function endGame() {
+            let blackScore = parseInt(scoreBlackEl.textContent);
+            let whiteScore = parseInt(scoreWhiteEl.textContent);
+            
+            turnDisplayEl.textContent = "Game Over";
+            
+            if (blackScore > whiteScore) {
+                messageEl.textContent = "Black Wins!";
+                messageEl.style.color = "#111";
+            } else if (whiteScore > blackScore) {
+                messageEl.textContent = "White Wins!";
+                messageEl.style.color = "#7f8c8d";
+            } else {
+                messageEl.textContent = "It's a Tie!";
+                messageEl.style.color = "#2c3e50";
+            }
+            renderBoard(); // Render one last time to remove hints
+        }
+
+        // Start the game
+        initGame();
+    </script>
+</body>
+</html>
